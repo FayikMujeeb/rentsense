@@ -332,3 +332,26 @@ button.link:disabled { opacity: 0.5; }
   .pick { grid-template-columns: 1fr auto; }
   .pick .btn { grid-column: 1 / -1; }
 }
+
+/* ---------- print (approach document → PDF) ---------- */
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  body { background: #fff; font-size: 12px; }
+  .nav, nextjs-portal { display: none !important; }
+  .page-narrow { max-width: none; padding: 0; }
+  .doc h1 { font-size: 24px; }
+  .doc h2 { font-size: 17px; margin: 22px 0 8px; break-after: avoid; }
+  .doc h3 { break-after: avoid; }
+  .doc p, .doc li { font-size: 12px; line-height: 1.5; }
+  .doc .lead { font-size: 13.5px; }
+  .doc .toc { display: none; }
+  .doc table { font-size: 11px; display: table; }
+  .doc tr, .doc figure, .journey .st, .shots a, .callout { break-inside: avoid; }
+  .doc figure { box-shadow: none; padding: 8px; }
+  .doc figure svg { min-width: 0; }
+  .doc figure img { max-height: 225mm; width: auto !important; max-width: 100%; margin: 0 auto; }
+  .journey { grid-template-columns: repeat(3, 1fr); }
+  .shots { grid-template-columns: repeat(3, 1fr); }
+  a { color: var(--brand); }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

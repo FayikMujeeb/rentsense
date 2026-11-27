@@ -4,7 +4,9 @@ import { LEASES, LOCALITIES, SUBJECTS, localityByName, marketRent } from "@/lib/
 import { emptySession, inr, recommend } from "@/lib/engine";
 import { emptyStore } from "@/lib/store";
 
-export const metadata: Metadata = { title: "Approach · RentSense" };
+export const metadata: Metadata = { title: "RentSense — Approach document" };
+
+const SITE = "https://rentsense-sigma.vercel.app";
 
 // Back-test computed at build time: engine vs rule-based against the hidden "true" market model used to synthesise the data.
 function backtest() {
@@ -26,6 +28,12 @@ export default function Approach() {
   return (
     <main className="page-narrow doc">
       <div className="sub small">Approach document · AI-assisted rental pricing</div>
+      <div className="callout live-link">
+        <p>
+          <b>Live prototype:</b> <a href={SITE}>{SITE.replace("https://", "")}</a> · 30-second auto-play demo: <a href={`${SITE}/price/P-103?demo=1`}>{SITE.replace("https://", "")}/price/P-103?demo=1</a> · Code:{" "}
+          <a href="https://github.com/FayikMujeeb/rentsense">github.com/FayikMujeeb/rentsense</a>
+        </p>
+      </div>
       <h1 style={{ marginTop: 6 }}>RentSense: pricing rentals with comparables, local context and a copilot that learns</h1>
       <p className="lead">
         Today the company prices homes with a locality rate card and a handful of nearby comps. That misses what tenants actually pay for: the school down the road, a noisy main road, a flood-prone
@@ -437,7 +445,7 @@ export default function Approach() {
       ].map(([src, cap]) => (
         <figure key={src}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={cap} style={{ width: "100%", height: "auto", display: "block", borderRadius: 6, border: "1px solid var(--line)" }} loading="lazy" />
+          <img src={src} alt={cap} style={{ width: "100%", height: "auto", display: "block", borderRadius: 6, border: "1px solid var(--line)" }} />
           <figcaption>{cap}</figcaption>
         </figure>
       ))}

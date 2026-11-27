@@ -13,13 +13,15 @@ const KIND: Record<LearningKind, { title: string; desc: string; icon: string }> 
 
 export default function LearningsPage() {
   const [store, setStore] = useState<Store | null>(null);
+  const [impact, setImpact] = useState<Record<string, { id: string; title: string }[]>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api<{ store: Store }>("/api/learnings", { action: "list", store: loadStore() })
+    api<{ store: Store; impact: Record<string, { id: string; title: string }[]> }>("/api/learnings", { action: "list", store: loadStore() })
       .then((d) => {
         setStore(d.store);
+        setImpact(d.impact);
         saveStore(d.store);
       })
       .catch((e: Error) => setError(e.message));
@@ -28,8 +30,9 @@ export default function LearningsPage() {
   async function toggle(l: Learning) {
     setBusy(true);
     try {
-      const d = await api<{ store: Store }>("/api/learnings", { action: "toggle", id: l.id, store: loadStore() });
+      const d = await api<{ store: Store; impact: Record<string, { id: string; title: string }[]> }>("/api/learnings", { action: "toggle", id: l.id, store: loadStore() });
       setStore(d.store);
+      setImpact(d.impact);
       saveStore(d.store);
     } catch (e) {
       setError((e as Error).message);
@@ -100,6 +103,16 @@ export default function LearningsPage() {
                           <div className="sub tiny" style={{ marginTop: 2 }}>
                             Scope: {l.scope} · used in {l.timesApplied} approved price{l.timesApplied === 1 ? "" : "s"} · updated {new Date(l.updatedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
                           </div>
+                          {(impact[l.id]?.length ?? 0) > 0 && (
+                            <div className="tiny" style={{ marginTop: 4, display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+                              <span className="sub">Affects:</span>
+                              {impact[l.id].map((p) => (
+                                <Link key={p.id} href={`/price/${p.id}`} className="pill brand" style={{ fontSize: 11 }}>
+                                  {p.title}
+                                </Link>
+                              ))}
+                            </div>
+                          )}
                           {l.evidence.length > 0 && (
                             <div className="sub tiny" style={{ marginTop: 4 }}>
                               Evidence: {l.evidence.slice(-3).join(" · ")}
@@ -135,9 +148,10 @@ export default function LearningsPage() {
                   {(store?.approvals ?? []).slice().reverse().map((a) => (
                     <tr key={a.subjectId + a.at}>
                       <td>
-                        <Link href={`/price/${a.subjectId}`}>{a.subjectId}</Link> <span className="sub small">{a.locality}</span>
+                        <Link href={`/price/${a.subjectId}`}>{store?.feedback.find((f) => f.subjectId === a.subjectId)?.subjectTitle ?? a.subjectId}</Link>
+                        <div className="sub small">{a.locality}</div>
                       </td>
-                      <td className="r num">{inr(a.modelRent)}</td>
+                      <td className="r num">{inr(Math.round(a.modelRent / 500) * 500)}</td>
                       <td className="r num" style={{ fontWeight: 600 }}>
                         {inr(a.finalRent)}
                       </td>

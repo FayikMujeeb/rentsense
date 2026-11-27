@@ -11,7 +11,7 @@ English. The price updates immediately, and feedback that generalises is stored 
 | Route | What it shows |
 | --- | --- |
 | `/` | Pricing queue: rule-based quote vs AI recommendation for each home |
-| `/price/[id]` | Workbench: recommendation, map, factor drivers, comps table, copilot chat |
+| `/price/[id]` | Workbench: guided demo, recommendation + price feedback, map, factor drivers, editable comps (weight, correction, add from candidates), review timeline, copilot chat. Add `?demo=1` to auto-play the full review loop |
 | `/learnings` | Stored learnings (with evidence, on/off), approvals, feedback log |
 | `/approach` | Approach document: user journey, architecture, data sources, method, feedback loop, back-test, rollout |
 
@@ -22,6 +22,7 @@ English. The price updates immediately, and feedback that generalises is stored 
 | `POST /api/properties` | `{ store?, sessions? }` | Homes awaiting pricing with headline recommendations |
 | `POST /api/recommend` | `{ subjectId, session?, store? }` | Full recommendation for a review state |
 | `POST /api/chat` | `{ subjectId, message, session?, store? }` | Copilot reply, updated session, recommendation and learnings |
+| `POST /api/action` | `{ subjectId, action, session?, store? }` | Same as chat, for UI actions: remove / restore / add comp, weight, rent correction, rate the price with a reason, change a learning's scope or switch it off |
 | `POST /api/learnings` | `{ action: "list" \| "toggle" \| "reset", id?, store? }` | Learning store |
 
 ## How it works

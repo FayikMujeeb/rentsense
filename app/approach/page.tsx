@@ -281,7 +281,8 @@ export default function Approach() {
             ["Explain", "“Why this price?” · “How much is flood risk costing?” · “Compare with the rule-based price”", "Answer from the live recommendation"],
             ["Inspect comp", "“Tell me about C3”", "Adjustment breakdown, similarity reasons, weight"],
             ["Remove / restore comps", "“Drop C2 and C5” · “Remove the main road ones” · “Exclude leases older than 12 months” · “Add back C3”", "Price recomputed; pattern removals become comp rules"],
-            ["Re-weight / correct comps", "“Trust C1 more” · “C4 is overpriced by 8%”", "Comp weight or adjusted rent changed"],
+            ["Re-weight / correct comps", "“Trust C1 more” · “C4 is overpriced by 8%” · weight and correction controls on each comp", "Comp weight or adjusted rent changed"],
+            ["Rate the price with a reason", "Too high by 4% — “the road noise is worse than it looks” · Too low by 3% — “just renovated”", "Price moves to the analyst’s number; the reason becomes a factor or premium learning, the rest is a manual adjustment"],
             ["Teach a factor", "“Schools matter a lot here” · “Road noise doesn't matter much in Whitefield”", "Factor-weight learning (locality or city-wide)"],
             ["Add context", "“It was just renovated” · “Water comes from tankers”", "Premium / discount on this home + premium rule for future listings"],
             ["Adjust / set / approve", "“Lower by 3%” · “Set price to ₹52,000” · “Approve”", "Manual adjustment; approval updates calibration"],
@@ -294,6 +295,37 @@ export default function Approach() {
               </td>
               <td>{b}</td>
               <td>{c}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+
+      <h3>Every capability in the brief, and where it lives in the prototype</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Requirement</th>
+            <th>How the analyst does it</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[
+            ["Recommend the most relevant comps", "Comps ranked on structure + micro-location similarity, with match / mismatch reasons per comp and a map"],
+            ["Suggest a fair rent", "Price, likely range and confidence; waterfall from model → calibration → context → manual; rupee impact of each factor"],
+            ["Review the recommendation", "Price card, factor drivers, micro-location profile, per-comp adjustment breakdown, review timeline"],
+            ["Ask questions", "Copilot chat (“Why this price?”, “Tell me about C3”, “What if it were fully furnished?”); click any factor bar to ask about it"],
+            ["Remove comparable properties", "Toggle in the table, “Remove” with a reason in the comp panel, or by chat (“drop the main road ones”)"],
+            ["Adjust comparable properties", "Weight ×0.5–×3 and a ±% rent correction per comp; add comps from a ranked candidate drawer; restore excluded ones"],
+            ["Feedback in natural language", "Free-text chat, plus “How does this price look?” (too low / about right / too high) with a size and a reason"],
+            ["Update the recommendation", "Every action recomputes instantly, shows the before → after price, and is undoable"],
+            ["Store learnings for the future", "Reasons and feedback become scoped learnings (factor weights, comp rules, premiums, calibration); scope can be set to the locality or city-wide straight from the chat; managed on the Learnings page with evidence and affected properties"],
+          ].map(([a, b]) => (
+            <tr key={a}>
+              <td style={{ width: "32%" }}>
+                <b>{a}</b>
+              </td>
+              <td>{b}</td>
             </tr>
           ))}
         </tbody>
@@ -376,7 +408,11 @@ export default function Approach() {
       </div>
 
       <h2 id="prototype">9. Prototype</h2>
-      <p>The prototype is this web app (Next.js front end + API routes back end, deployed on Vercel).</p>
+      <p>
+        The prototype is this web app: a Next.js front end and API back end, deployed on Vercel. The fastest way to see everything is the{" "}
+        <Link href="/price/P-103?demo=1">30-second auto-play demo</Link>, which asks a question, removes and re-weights comps, teaches a local factor, corrects the price with a reason
+        and approves it. The workbench also has a five-step guided checklist for trying each capability by hand.
+      </p>
       <div className="shots">
         <Link href="/">
           <b>Pricing queue →</b>
@@ -384,27 +420,40 @@ export default function Approach() {
         </Link>
         <Link href="/price/P-103">
           <b>Pricing workbench →</b>
-          <span>Recommendation, map, factor drivers, comps table and the copilot.</span>
+          <span>Recommendation, map, factor drivers, comps you can edit, timeline and the copilot.</span>
         </Link>
         <Link href="/learnings">
           <b>Learnings →</b>
-          <span>Stored learnings with evidence and on/off switches, approvals and the feedback log.</span>
+          <span>Stored learnings with evidence, affected properties and on/off switches; approvals; feedback log.</span>
         </Link>
       </div>
-      <h3>Two-minute demo script</h3>
+
+      <h3>Screenshots</h3>
+      {[
+        ["/screenshots/queue.png", "Pricing queue: the AI recommendation next to today’s rule-based quote for each home, with the gap and confidence."],
+        ["/screenshots/workbench.png", "Workbench after the auto-play demo: guided checklist complete, price card with feedback controls, comps on the map, and the copilot conversation with the learnings it saved."],
+        ["/screenshots/workbench-full.png", "Full workbench: factor drivers flagged where the rules miss them, micro-location profile, editable comparables table, review timeline and learnings in play."],
+        ["/screenshots/learnings.png", "Learnings: every stored learning with its scope, evidence and the properties it affects, plus approvals and the full feedback log."],
+      ].map(([src, cap]) => (
+        <figure key={src}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={cap} style={{ width: "100%", height: "auto", display: "block", borderRadius: 6, border: "1px solid var(--line)" }} loading="lazy" />
+          <figcaption>{cap}</figcaption>
+        </figure>
+      ))}
+
+      <h3>Two-minute demo script (by hand)</h3>
       <ol>
         <li>
-          Open <Link href="/price/P-103">Flat 302, Silver Court (Indiranagar)</Link>: the rule-based quote is {inr(SUBJECTS[2].ruleBasedRent)}, the AI recommends less because the flat faces
-          100 Feet Road (75 dB). Ask “Why this price?”.
+          Open <Link href="/price/P-103">Flat 302, Silver Court (Indiranagar)</Link>. The rule-based quote is {inr(SUBJECTS[2].ruleBasedRent)}; the AI recommends less because the flat
+          faces 100 Feet Road (75 dB). Ask “Why this price?” or click the Road noise bar.
         </li>
-        <li>Type “road noise matters a lot here”: the price updates and a learning is saved for Indiranagar.</li>
-        <li>Expand a comp, click “Overpriced”, then “Undo”. Toggle a comp off and on.</li>
-        <li>Type “it was just renovated”, then “Approve at ₹48,000”. Note the calibration learning.</li>
+        <li>Type “road noise matters a lot here”. The price updates and a learning is saved for Indiranagar; use “Apply city-wide” under it to widen its scope.</li>
+        <li>Click a comp row: set its weight to ×2, apply a −5% rent correction, then remove another comp with the reason “on a main road”. Use “+ Add comps” to pull one in from the candidate drawer. Try ↶ Undo.</li>
+        <li>Under “How does this price look?” choose Too low, 3%, reason “just renovated”: a premium rule is saved and the price moves.</li>
+        <li>Approve. The approval updates the Indiranagar calibration for future homes there.</li>
         <li>
-          Open <Link href="/price/P-102">#14, 5th Cross, HSR Layout</Link>, a quiet lane next to a park the rules undervalue. Say “remove the main road ones” and “parks matter a lot here”.
-        </li>
-        <li>
-          Visit <Link href="/learnings">Learnings</Link> to see every rule with its evidence; switch one off and watch the price return.
+          Open <Link href="/learnings">Learnings</Link> to see each rule with its evidence and the properties it affects; switch one off and watch the price change back on the workbench.
         </li>
       </ol>
 

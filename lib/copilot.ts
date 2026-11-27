@@ -4,12 +4,12 @@
 
 import { FACTOR_LABELS, FLOOD_LEVEL, candidatesFor, factorMultipliers, inr, recommend, ruleText, round500 } from "./engine";
 import { uid } from "./store";
-import type { CompResult, CompRule, FactorKey, Furnishing, Learning, Recommendation, SessionState, Store, StreetType, Subject } from "./types";
+import type { CompResult, CompRule, FactorKey, Furnishing, LearnedRef, Learning, Recommendation, ReviewAction, SessionState, Store, StreetType, Subject } from "./types";
 
 export interface CopilotResult {
   reply: string;
   chips: string[];
-  learned: string[];
+  learned: LearnedRef[];
   intent: string;
   session: SessionState;
   recommendation: Recommendation;
@@ -58,6 +58,7 @@ const CONTEXT_RULES: { re: RegExp; label: string; pct: number; keyword: (m: stri
 const ORDINALS: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
 
 // ---------------- helpers ----------------
+const ref = (l: Learning): LearnedRef => ({ id: l.id, text: l.text, scope: l.scope, kind: l.kind });
 const pct = (p: number, digits = 1) => (p >= 0 ? "+" : "−") + Math.abs(p * 100).toFixed(digits).replace(/\.0$/, "") + "%";
 const signedInr = (n: number) => (n >= 0 ? "+" : "−") + inr(Math.abs(n));
 const nowIso = () => new Date().toISOString();
@@ -261,7 +262,7 @@ export function handleMessage(subject: Subject, session0: SessionState, store: S
   const t = message.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ");
   const before = recommend(subject, session0, store);
   let session = session0;
-  const learned: string[] = [];
+  const learned: LearnedRef[] = [];
   let chips: string[] = [];
   let intent = "unknown";
   let reply = "";
@@ -351,7 +352,7 @@ export function handleMessage(subject: Subject, session0: SessionState, store: S
       );
       l.text = `Approved prices in ${subject.locality} run ${pct(meanGap)} vs the model (${locApprovals.length} approval${locApprovals.length > 1 ? "s" : ""}) → nudge future ${subject.locality} recommendations ${pct(calPct)}`;
       l.evidence = [...l.evidence, `${subject.title}: model ${inr(base)} → approved ${inr(rec.finalRent)}`].slice(-10);
-      learned.push(l.text);
+      learned.push(ref(l));
       reply += `You landed ${pct(rec.finalRent / base - 1)} vs the model, so I've updated the ${subject.locality} calibration — future recommendations there will start ${pct(calPct)} closer to how your team actually prices.`;
     } else {
       reply += "You agreed with the model within 0.5%, so no calibration change was needed.";
@@ -443,7 +444,7 @@ export function handleMessage(subject: Subject, session0: SessionState, store: S
       reply = targets.length ? `Those comps (${targets.map((c) => "C" + c.index).join(", ")}) are already excluded.` : `None of the current comps are ${filters.map((f) => f.label).join(" and ")}, so nothing changed.`;
       if (filterUsed?.rule) {
         const l = ruleLearning(store, filterUsed.rule, scope, message);
-        learned.push(l.text);
+        learned.push(ref(l));
         reply += ` I've still saved the rule “${l.text}” for future ${scope === "All Bengaluru" ? "pricing" : scope + " pricing"}.`;
       }
       return finish();
@@ -458,7 +459,7 @@ export function handleMessage(subject: Subject, session0: SessionState, store: S
     reply = `Removed ${toRemove.map((c) => "C" + c.index).join(", ")} (${toRemove.length === 1 ? toRemove[0].lease.title : toRemove.length + " comps"}).`;
     if (filterUsed?.rule) {
       const l = ruleLearning(store, filterUsed.rule, scope, message);
-      learned.push(l.text);
+      learned.push(ref(l));
       reply += ` I'll remember this: “${l.text}” — it will be applied automatically ${scope === "All Bengaluru" ? "everywhere" : "to future " + scope + " properties"}.`;
       if (filterUsed.rule.type === "exclude_street" && subject.location.streetType === filterUsed.rule.value)
         reply += ` (This home is itself on a ${String(filterUsed.rule.value).toLowerCase()}, so the stored rule only kicks in for homes that aren't.)`;
@@ -576,7 +577,7 @@ export function handleMessage(subject: Subject, session0: SessionState, store: S
     const priceBefore = before.finalRent;
     for (const f of unique) {
       const l = factorLearning(store, f, fm, scope, `${subject.title}: “${message}”`);
-      learned.push(l.text);
+      learned.push(ref(l));
     }
     const after = recommend(subject, session, store);
     const names = unique.map((f) => FACTOR_LABELS[f].toLowerCase()).join(" and ");
@@ -610,7 +611,7 @@ export function handleMessage(subject: Subject, session0: SessionState, store: S
         },
       );
       if (!session.context.some((x) => x.id === l.id)) session.context.push({ id: l.id, label: l.text, pct: amount, source: `you said “${message}”` });
-      learned.push(`${l.text} (auto-applies when a property's notes mention “${keyword}”)`);
+      learned.push({ ...ref(l), text: `${l.text} (auto-applies when a property's notes mention “${keyword}”)` });
       notes.push(`${c.label} (${pct(amount)})`);
     }
     reply = `Added ${notes.join(" and ")} to this property. I've stored ${notes.length > 1 ? "these as premium rules" : "it as a premium rule"} so future listings whose notes mention it get the adjustment automatically.`;
@@ -739,3 +740,186 @@ function ruleLearning(store: Store, rule: CompRule, scope: string, message: stri
 }
 
 export { FLOOD_LEVEL };
+
+// ---------------- structured actions from the UI (buttons, sliders, pickers) ----------------
+// Same audit trail as chat: every action is logged as feedback and explained back to the user.
+export function applyAction(subject: Subject, session0: SessionState, store: Store, action: ReviewAction): CopilotResult {
+  const before = recommend(subject, session0, store);
+  let session = session0;
+  const learned: LearnedRef[] = [];
+  let reply = "";
+  let chips: string[] = [];
+  let label = "";
+  const comp = "leaseId" in action ? before.comps.find((c) => c.lease.id === action.leaseId) : undefined;
+  const name = comp ? `C${comp.index} (${comp.lease.title})` : "";
+  const fail = (msg: string): CopilotResult => ({ reply: msg, chips: DEFAULT_CHIPS, learned: [], intent: "error", session: session0, recommendation: before });
+
+  switch (action.type) {
+    case "remove": {
+      if (!comp) return fail("That comp isn't in the current set.");
+      session = snapshot(session);
+      const why = (action.reason ?? "").trim().slice(0, 140);
+      session.excluded[comp.lease.id] = why ? `Removed by you: “${why}”` : "Removed by you";
+      session.extraComps = session.extraComps.filter((x) => x !== comp.lease.id);
+      session.forceIncluded = session.forceIncluded.filter((x) => x !== comp.lease.id);
+      label = `Removed ${name}${why ? ` — ${why}` : ""}`;
+      reply = `Removed ${name}.`;
+      if (why) {
+        // a reason can carry a reusable rule ("it's on a main road", "older than 12 months", "different flood zone")
+        const filters = parseFilters(why.toLowerCase(), subject, before).filter((f) => f.rule && f.test(comp));
+        if (filters[0]?.rule) {
+          const scope = GLOBAL_SCOPE.test(why.toLowerCase()) ? "All Bengaluru" : subject.locality;
+          const l = ruleLearning(store, filters[0].rule, scope, `${subject.title}: removed ${name} — “${why}”`);
+          learned.push(ref(l));
+          reply += ` Your reason matches a reusable rule, so I saved “${l.text}” for ${scope === "All Bengaluru" ? "all of Bengaluru" : scope}.`;
+        } else {
+          reply += " Your reason is logged with the feedback.";
+        }
+      }
+      chips = ["Undo", "Add more comps", "Why this price?"];
+      break;
+    }
+    case "restore": {
+      if (!comp) return fail("That comp isn't in the current set.");
+      session = snapshot(session);
+      delete session.excluded[comp.lease.id];
+      if (comp.autoExcludedBy && !session.forceIncluded.includes(comp.lease.id)) session.forceIncluded.push(comp.lease.id);
+      label = `Added back ${name}`;
+      reply = `Added back ${name}.` + (comp.autoExcludedBy ? " It was excluded by a stored learning; I've overridden that for this property only." : "");
+      chips = ["Undo", "Why this price?"];
+      break;
+    }
+    case "add": {
+      const cand = before.pool.find((p) => p.leaseId === action.leaseId);
+      if (!cand) return fail("That lease isn't in the candidate pool.");
+      session = snapshot(session);
+      if (!session.extraComps.includes(cand.leaseId)) session.extraComps.push(cand.leaseId);
+      if (cand.excludedBy && !session.forceIncluded.includes(cand.leaseId)) session.forceIncluded.push(cand.leaseId);
+      delete session.excluded[cand.leaseId];
+      label = `Added comp ${cand.title}`;
+      reply =
+        `Added ${cand.title} (${cand.bhk} BHK, ${inr(cand.rent)}, ${Math.round(cand.similarity * 100)}% match) as a comp.` +
+        (cand.excludedBy ? ` It overrides the learning “${cand.excludedBy}” for this property only.` : "");
+      chips = ["Undo", "Why this price?"];
+      break;
+    }
+    case "weight": {
+      if (!comp) return fail("That comp isn't in the current set.");
+      const v = Math.max(0.25, Math.min(4, Number(action.value) || 1));
+      session = snapshot(session);
+      if (v === 1) delete session.weights[comp.lease.id];
+      else session.weights[comp.lease.id] = v;
+      label = `Weight of ${name} → ×${v}`;
+      reply = `Set the weight of ${name} to ×${v}${v > 1 ? " — it now counts more than its similarity alone suggests" : v < 1 ? " — it now counts less" : " (normal)"}.`;
+      chips = ["Undo", "Why this price?"];
+      break;
+    }
+    case "correct": {
+      if (!comp) return fail("That comp isn't in the current set.");
+      const p = Math.max(-0.3, Math.min(0.3, Number(action.pct) || 0));
+      session = snapshot(session);
+      if (p === 0) delete session.rentOverrides[comp.lease.id];
+      else session.rentOverrides[comp.lease.id] = p;
+      label = `Corrected ${name} ${pct(p)}`;
+      reply =
+        p === 0
+          ? `Cleared your correction on ${name}.`
+          : `Corrected ${name}'s adjusted rent by ${pct(p)} — you're saying its achieved rent was ${p < 0 ? "above" : "below"} market.`;
+      chips = ["Undo", "Why this price?"];
+      break;
+    }
+    case "rate": {
+      if (action.verdict === "right") {
+        label = "Rated the price: about right";
+        reply = `Thanks — logged that ${inr(before.finalRent)} looks right. Approve it when you're ready; approvals that agree with the model keep the ${subject.locality} calibration steady.`;
+        chips = ["Approve", "How confident are you?"];
+        break;
+      }
+      const dir = action.verdict === "high" ? -1 : 1;
+      const amt = Math.max(0.005, Math.min(0.25, action.pct ?? 0.03));
+      const target = round500(before.finalRent * (1 + dir * amt));
+      const reason = (action.reason ?? "").trim().slice(0, 300);
+      const t = reason.toLowerCase();
+      session = snapshot(session);
+      const explained: string[] = [];
+      // 1) context the comps can't see → premium rule sized by the user's own correction
+      const ctx = reason ? CONTEXT_RULES.find((c) => c.re.test(t)) : undefined;
+      if (ctx) {
+        const keyword = ctx.keyword(t.match(ctx.re)?.[0] ?? "");
+        const signed = dir * amt;
+        const l = upsertLearning(
+          store,
+          (x) => x.kind === "premium_rule" && x.keyword === keyword,
+          () => ({ id: uid("LRN"), kind: "premium_rule", scope: "All Bengaluru", keyword, pct: signed, text: `${ctx.label}: ${pct(signed)}`, evidence: [`${subject.title}: “${reason}”`], timesApplied: 0, active: true, createdAt: nowIso(), updatedAt: nowIso() }),
+          (x) => {
+            x.pct = signed;
+            x.text = `${ctx.label}: ${pct(signed)}`;
+            x.evidence = [...x.evidence, `${subject.title}: “${reason}”`].slice(-10);
+          },
+        );
+        if (!session.context.some((c) => c.id === l.id)) session.context.push({ id: l.id, label: l.text, pct: signed, source: `you said “${reason}”` });
+        learned.push(ref(l));
+        explained.push(`saved “${l.text}” as a premium rule for future listings that mention “${keyword}”`);
+      } else if (reason) {
+        // 2) a factor the model under- or over-weights
+        const f = FACTOR_PATTERNS.find(([, re]) => re.test(t))?.[0];
+        if (f) {
+          const c = before.contributions.find((x) => x.factor === f);
+          // too high + factor pushing the price up → it matters less; too high + factor pulling it down → its penalty should be stronger
+          const up = c ? (dir < 0 ? c.amount < 0 : c.amount > 0) : dir > 0;
+          const scope = GLOBAL_SCOPE.test(t) ? "All Bengaluru" : subject.locality;
+          const l = factorLearning(store, f, up ? 1.3 : 0.7, scope, `${subject.title}: “${reason}”`);
+          learned.push(ref(l));
+          explained.push(`learned that ${FACTOR_LABELS[f].toLowerCase()} matters ${up ? "more" : "less"} in ${scope === "All Bengaluru" ? "Bengaluru" : scope}`);
+        }
+      }
+      // bridge whatever the learning didn't explain with a manual adjustment, so the price lands where the user asked
+      const mid = recommend(subject, session, store);
+      const gap = target - mid.finalRent;
+      if (gap !== 0) session.userAdjustAbs += gap;
+      label = `Rated the price: too ${action.verdict} by ${(amt * 100).toFixed(0)}%${reason ? ` — ${reason}` : ""}`;
+      reply = `Moved the price to **${inr(target)}** (${pct(dir * amt)}).`;
+      if (explained.length) {
+        const byLearning = mid.finalRent - before.finalRent;
+        reply +=
+          byLearning === 0
+            ? ` From your reason I ${explained.join(" and ")}; that was already reflected in the price, so the ${signedInr(gap)} is a manual adjustment on this property.`
+            : ` From your reason I ${explained.join(" and ")}. That explains ${signedInr(byLearning)} of the change${gap ? `; the remaining ${signedInr(gap)} is a manual adjustment on this property` : ""}.`;
+      } else if (reason) {
+        reply += " I couldn't map your reason to a factor or feature, so it's kept as a manual adjustment with your note.";
+      } else {
+        reply += " Add a reason next time (e.g. “noisy road” or “just renovated”) and I'll turn it into a reusable learning.";
+      }
+      chips = ["Why this price?", "Approve", "Undo"];
+      break;
+    }
+    case "learning_scope": {
+      const l = store.learnings.find((x) => x.id === action.id);
+      if (!l) return fail("That learning no longer exists.");
+      const scope = action.scope === "All Bengaluru" ? "All Bengaluru" : subject.locality;
+      l.scope = scope;
+      l.active = true;
+      l.updatedAt = nowIso();
+      if (l.kind === "factor_weight" && l.factor && l.multiplier) l.text = factorText(l.factor, l.multiplier, scope);
+      label = `Learning scope → ${scope}`;
+      reply = `Okay — “${l.text}” now applies to ${scope === "All Bengaluru" ? "all of Bengaluru" : scope + " only"}.`;
+      learned.push(ref(l));
+      break;
+    }
+    case "learning_off": {
+      const l = store.learnings.find((x) => x.id === action.id);
+      if (!l) return fail("That learning no longer exists.");
+      l.active = false;
+      l.updatedAt = nowIso();
+      label = "Learning switched off";
+      reply = `Switched off “${l.text}”. It won't be applied anywhere until you turn it back on from the Learnings page.`;
+      break;
+    }
+  }
+
+  const after = recommend(subject, session, store);
+  const effect = after.finalRent !== before.finalRent ? `${inr(before.finalRent)} → ${inr(after.finalRent)}` : learned.length ? "Learning updated" : "No price change";
+  logFeedback(store, subject, label, `ui_${action.type}`, effect, before.finalRent, after.finalRent);
+  if (after.finalRent !== before.finalRent && action.type !== "rate") reply += `\n\nRecommended rent: ${inr(before.finalRent)} → **${inr(after.finalRent)}**.`;
+  return { reply, chips: chips.length ? chips : DEFAULT_CHIPS, learned, intent: `ui_${action.type}`, session, recommendation: after };
+}

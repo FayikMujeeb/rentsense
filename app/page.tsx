@@ -37,9 +37,14 @@ export default function Queue() {
             Homes coming up for lease. Each has a rule-based quote (today&apos;s method) and an AI recommendation built from comparable leases and micro-location data.
           </div>
         </div>
-        <Link href="/approach" className="btn">
-          How it works
-        </Link>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Link href="/approach" className="btn">
+            How it works
+          </Link>
+          <Link href="/price/P-103?demo=1" className="btn primary">
+            ▶ Watch a 30-second demo
+          </Link>
+        </div>
       </div>
 
       <div className="kpis" style={{ marginBottom: 16 }}>

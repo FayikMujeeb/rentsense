@@ -334,7 +334,8 @@ export function recommend(subject: Subject, session: SessionState, store: Store)
   const cv = inc.length > 1 ? Math.sqrt(variance) / mean : 0.12;
 
   // learned locality calibration (from approved prices)
-  const calib = store.learnings.find((l) => l.kind === "calibration" && l.active && l.scope === subject.locality);
+  // (not re-applied to a property that is already approved — its own approval is what produced the calibration)
+  const calib = session.approved ? undefined : store.learnings.find((l) => l.kind === "calibration" && l.active && l.scope === subject.locality);
   const calibrationPct = calib?.pct ?? 0;
 
   // context premiums: explicit in this session + learned premium rules that match the property notes
@@ -380,6 +381,23 @@ export function recommend(subject: Subject, session: SessionState, store: Store)
     ruleBasedRent: subject.ruleBasedRent,
     comps,
     candidatesAvailable: cands.length,
+    pool: cands
+      .filter((c) => !shown.some((x) => x.lease.id === c.lease.id))
+      .slice(0, 30)
+      .map((c) => ({
+        leaseId: c.lease.id,
+        title: c.lease.title,
+        address: c.lease.address,
+        locality: c.lease.locality,
+        bhk: c.lease.bhk,
+        sqft: c.lease.sqft,
+        furnishing: c.lease.furnishing,
+        rent: c.lease.rent,
+        leaseDate: c.lease.leaseDate,
+        distanceKm: c.km,
+        similarity: c.sim,
+        excludedBy: c.ruleBy?.text,
+      })),
     contributions: contributions(subject, beforeUser, m),
     appliedLearnings,
     factorMultipliers: m,
